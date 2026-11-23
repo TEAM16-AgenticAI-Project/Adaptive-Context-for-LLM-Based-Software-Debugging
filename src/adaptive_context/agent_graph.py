@@ -21,6 +21,9 @@ Graph (one round = context -> plan -> act):
            still fail (often the same defect in a sibling implementation). Each failed check grants two more
            rounds (look, then re-diagnose), up to max_verify times; the best checked candidate is returned.
 
+Small planner, large solver: with `solver_llm`, the tool rounds run on `llm` and every diagnosis (and fix) is
+written by `solver_llm` on the same prompt.
+
 Multi-file support: `diagnose.other_changes` lists further locations; `get_related` and the automatic related
 context (base / sibling implementations of a method the model reads) surface code in other files.
 
@@ -124,6 +127,7 @@ class AgentState(TypedDict, total=False):
     kept_left: int             # related tests still failing with the kept fix
     asked: str                 # the place the agent asked for next (file::function)
     reasks: int                # times a fix that only repeated the kept place was sent back unchecked
+    rescued: bool              # the one diagnose-only round granted after too many invalid replies was used
 
 
 _SALVAGE_NAME = re.compile(r'"name"\s*:\s*"(\w+)"')
@@ -255,7 +259,7 @@ class LangGraphAgent:
     def __init__(self, retriever, llm, *, tools: Optional[Tools] = None, initial_k: int = 3, max_rounds: int = 6,
                  token_budget: int = 3000, sequencing: str = "dependency", compress: bool = True,
                  verifier: Optional[Callable[[Diagnosis], dict]] = None, max_verify: int = 1,
-                 auto_related: bool = True, time_limit: Optional[float] = None):
+                 auto_related: bool = True, time_limit: Optional[float] = None, solver_llm=None):
         if initial_k < 1 or max_rounds < 1 or token_budget < 1:
             raise ValueError("initial_k, max_rounds and token_budget must be positive")
         try:
@@ -263,6 +267,9 @@ class LangGraphAgent:
         except ImportError as e:                          # pragma: no cover - depends on the environment
             raise ImportError('LangGraphAgent needs langgraph: pip install -e ".[agent]"') from e
         self.retriever, self.llm = retriever, llm
+        # small planner, large solver: `llm` gathers evidence (tool rounds); `solver_llm`, when given, writes every
+        # diagnosis and fix. Only the diagnosis needs the larger model, so the cheap model makes most calls.
+        self.solver_llm = solver_llm
         self.tools = tools or Tools(retriever)
         self.initial_k, self.max_rounds, self.token_budget = initial_k, max_rounds, token_budget
         self.sequencing, self.compress = sequencing, compress
@@ -378,8 +385,9 @@ class LangGraphAgent:
         choice = {"type": "function", "function": {"name": "diagnose"}} if only_diag else "auto"
         messages = [{"role": "system", "content": SYSTEM_AGENT}, {"role": "user", "content": s["prompt"]}]
         t_call = time.perf_counter()
+        by_solver = only_diag and self.solver_llm is not None
         try:
-            reply = self.llm.chat(messages, tools=schemas, tool_choice=choice)
+            reply = (self.solver_llm if by_solver else self.llm).chat(messages, tools=schemas, tool_choice=choice)
         except LLMError as e:
             stats.failures += 1
             trace[-1] = {**trace[-1], "error": str(e)[:200]}
@@ -398,6 +406,12 @@ class LangGraphAgent:
                 trace[-1] = {**trace[-1], "repaired": rejected[:200]}
                 rejected = ""
         diag_calls = [c for c in calls if c.name == "diagnose"]
+        if diag_calls and self.solver_llm is not None and not by_solver:
+            solved = self._solve(messages, stats)          # the planner chose to diagnose: the solver writes it
+            if solved is not None:
+                diag_calls, by_solver = [solved], True
+        if by_solver:
+            trace[-1] = {**trace[-1], "solver": True}
         if diag_calls:
             calls = diag_calls[:1]
         elif only_diag:
@@ -419,6 +433,12 @@ class LangGraphAgent:
             log.warning("LLM reply %d invalid (%s) after %.1fs: %s", invalid, "rejected by API" if rejected else
                         "no valid call", time.perf_counter() - t_call, short(rejected or reply.text or "(empty)", 200))
             if invalid > MAX_INVALID:
+                if not s.get("rescued"):                 # last chance: one diagnose-only round (the solver's, if any)
+                    log.info("  %d invalid replies: one last diagnose-only round%s", invalid,
+                             " with the solver model" if self.solver_llm is not None else "")
+                    return {"stats": stats, "trace": trace, "invalid": invalid, "history": hist, "calls": [],
+                            "note": "Reply with a single diagnose call now: file, function, cause, fix, confidence.",
+                            "forced": True, "rescued": True, "extra_rounds": s.get("extra_rounds", 0) + 1}
                 return {"stats": stats, "trace": trace, "invalid": invalid, "stop": "invalid_exhausted", "calls": []}
             if rejected and only_diag and s.get("forced") and not s.get("unforced") and s["round"] < self._limit(s):
                 # diagnose-only, but the model insists on a tool: give it that one tool round instead of
@@ -490,6 +510,30 @@ class LangGraphAgent:
 
     def _limit(self, s: AgentState) -> int:
         return self.max_rounds + s.get("extra_rounds", 0)
+
+    def _solve(self, messages: list, stats: RunStats):
+        """Ask the solver model for the diagnosis on the same prompt (diagnose forced). Returns its diagnose call,
+        or None (then the planner's own diagnosis stands)."""
+        t0 = time.perf_counter()
+        try:
+            reply = self.solver_llm.chat(messages, tools=[DIAGNOSE_SCHEMA],
+                                         tool_choice={"type": "function", "function": {"name": "diagnose"}})
+        except LLMError as e:
+            stats.failures += 1
+            log.warning("solver call failed (%s): keeping the planner's diagnosis", short(e, 160))
+            return None
+        stats.llm_calls += 1
+        stats.input_tokens += reply.input_tokens
+        stats.output_tokens += reply.output_tokens
+        stats.latency_s += reply.latency_s
+        calls = [c for c in (list(reply.tool_calls) or _calls_from_text(reply.text)) if c.name == "diagnose"]
+        if calls and _valid_diagnosis({"action": "diagnose", **calls[0].arguments}):
+            log.info("  solver %s wrote the diagnosis in %.1fs", getattr(self.solver_llm, "model", ""),
+                     time.perf_counter() - t0)
+            return calls[0]
+        stats.failures += 1
+        log.warning("solver reply had no valid diagnosis: keeping the planner's")
+        return None
 
     def _act(self, s: AgentState) -> dict:
         pool = dict(s["pool"])

@@ -61,12 +61,14 @@ def _make_llm(kind: str, model: str | None, miss: float):
     raise ValueError(f"unknown llm backend '{kind}'")
 
 
-def run_case(case, system_names, llm, cfg, *, agent_llm=None, python=None, check_fixes=False) -> list:
+def run_case(case, system_names, llm, cfg, *, agent_llm=None, python=None, check_fixes=False, solver=None,
+             save_dir=None) -> list:
     """Run every named system on one case and return a list of scored rows.
 
     The same chunked repository and retriever are shared across systems so the only
     variable between rows is the system itself. agent_llm is the tool-calling LLM for the agent systems (the same
-    model); python runs the case's tests (its environment); check_fixes adds fix_passed to every row.
+    model); python runs the case's tests (its environment); check_fixes adds fix_passed to every row. solver is an
+    optional larger model that writes the agents' diagnoses; save_dir keeps each run's full JSON (trace included).
     """
     files = _read_repo_files(case.repo)
     chunks = chunk_repo(files)
@@ -81,13 +83,16 @@ def run_case(case, system_names, llm, cfg, *, agent_llm=None, python=None, check
             from ..tools import Tools
             tools = Tools(retriever, case.repo, python=python, test_cmd=case.test_cmd or None)
             verifier = oracle.check if name == "agent_verify" and oracle else None
-            system = make_system(name, retriever, agent_llm or llm, cfg, tools=tools, verifier=verifier)
+            system = make_system(name, retriever, agent_llm or llm, cfg, tools=tools, verifier=verifier, solver=solver)
         else:
             system = make_system(name, retriever, llm, cfg)
         started = time.perf_counter()
         result = system.run(case.bug_report)
         elapsed = time.perf_counter() - started
         row = result_row(name, result)
+        if save_dir:
+            _save_run(save_dir, case, name, result, model=getattr(agent_llm or llm, "model", None),
+                      solver=getattr(solver, "model", None) if name in AGENT_SYSTEMS else None)
         score = score_diagnosis(case, result.diagnosis, result.context_items)
         row.update({
             "case": case.id,
@@ -160,14 +165,27 @@ def to_markdown(summary: dict, backend: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def write_outputs(rows, summary, backend, out_dir, model=None):
+def _save_run(save_dir, case, name, result, model=None, solver=None):
+    """One run's full output (diagnosis, verification, stats and the per-round trace), as `adaptive-context debug`
+    prints it, so a run can be replayed in the web UI or quoted in the report."""
+    os.makedirs(save_dir, exist_ok=True)
+    out = {"run": {"case": case.id, "repo": os.path.abspath(case.repo), "mode": name, "model": model, "solver": solver},
+           "diagnosis": vars(result.diagnosis), "stop_reason": result.stop_reason,
+           "stats": {**vars(result.stats), "total_tokens": result.stats.total_tokens},
+           "verification": result.verification, "context": result.context_items, "trace": result.trace}
+    with open(os.path.join(save_dir, f"{case.id}__{name}.json"), "w", encoding="utf-8") as fh:
+        json.dump(out, fh, indent=2, default=str)
+
+
+def write_outputs(rows, summary, backend, out_dir, model=None, solver=None):
     """Write results.jsonl, summary.json, and table.md into out_dir."""
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "results.jsonl"), "w", encoding="utf-8") as fh:
         for r in rows:
             fh.write(json.dumps(r) + "\n")
     with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as fh:
-        json.dump({"args": {"llm": backend, "model": model}, "summary": summary}, fh, indent=2)
+        args = {"llm": backend, "model": model, **({"solver": solver} if solver else {})}
+        json.dump({"args": args, "summary": summary}, fh, indent=2)
     with open(os.path.join(out_dir, "table.md"), "w", encoding="utf-8") as fh:
         fh.write(to_markdown(summary, backend))
 
@@ -191,6 +209,9 @@ def main(argv=None):
     ap.add_argument("--rounds", type=int, default=None, help="rounds for the adaptive and agent systems")
     ap.add_argument("--budget", type=int, default=None, help="context token budget")
     ap.add_argument("--max-verify", type=int, default=None, help="agent_verify: fix checks after the first")
+    ap.add_argument("--solver-model", default=None,
+                    help="agent systems (groq): a larger model that writes every diagnosis, e.g. openai/gpt-oss-120b")
+    ap.add_argument("--save-runs", default=None, help="folder for each run's full JSON (trace included)")
     a = ap.parse_args(argv)
 
     requested = [s.strip() for s in a.systems.split(",") if s.strip()]
@@ -213,6 +234,10 @@ def main(argv=None):
     if any(s in AGENT_SYSTEMS for s in system_names):
         from ..llm import make_llm
         agent_llm = make_llm(a.llm, model=a.model, max_tokens=a.max_tokens, tools=True)
+    solver = None
+    if a.solver_model and a.llm == "groq" and any(s in AGENT_SYSTEMS for s in system_names):
+        from ..llm import make_llm
+        solver = make_llm(a.llm, model=a.solver_model, max_tokens=a.max_tokens, tools=True)
     envs = dict(e.split("=", 1) for e in a.env)
 
     cfg = {k: v for k, v in (("rounds", a.rounds), ("budget", a.budget), ("max_verify", a.max_verify))
@@ -221,11 +246,12 @@ def main(argv=None):
     for i, case in enumerate(cases, 1):
         print(f"[{i}/{len(cases)}] {case.id}", flush=True)
         all_rows.extend(run_case(case, system_names, llm, cfg, agent_llm=agent_llm,
-                                 python=envs.get(case.env) or a.python, check_fixes=a.check_fixes))
+                                 python=envs.get(case.env) or a.python, check_fixes=a.check_fixes, solver=solver,
+                                 save_dir=a.save_runs))
         write_outputs(all_rows, summarize(all_rows, system_names), a.llm, a.out,  # partial results survive
-                      model=getattr(llm, "model", None))
+                      model=getattr(llm, "model", None), solver=getattr(solver, "model", None))
     summary = summarize(all_rows, system_names)
-    write_outputs(all_rows, summary, a.llm, a.out, model=getattr(llm, "model", None))
+    write_outputs(all_rows, summary, a.llm, a.out, model=getattr(llm, "model", None), solver=getattr(solver, "model", None))
     print(to_markdown(summary, a.llm))
     print(f"wrote {a.out}/results.jsonl, summary.json, table.md")
 

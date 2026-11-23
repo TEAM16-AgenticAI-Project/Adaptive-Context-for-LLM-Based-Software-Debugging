@@ -47,8 +47,15 @@ adaptive-context debug examples/auth_bug --bug-report-file examples/auth_bug/bug
 
 # baseline vs ours on the same bugs and model -> results/m2/compare/comparison.md (LLM=sim: offline dry run)
 scripts/run_comparison.sh
+SOLVER=openai/gpt-oss-120b scripts/run_comparison.sh   # small planner (gpt-oss-20b) + large solver for the agent
 
-# web UI: pick a stakeholder case or a benchmark bug, watch the live log, see one diff per changed file
+# small planner, large solver on one multi-file bug; the saved JSON can be replayed in the web UI
+adaptive-context debug --case data/real/thefuck.jsonl:thefuck-16 --env py38-pytest3=<venv38old python> \
+    --mode agent_verify --solver-model openai/gpt-oss-120b --max-tokens 4096 --rounds 8 --budget 4000 \
+    --max-verify 6 --log-file results/agent_live/thefuck-16-solver.log > results/agent_live/thefuck-16-solver.json
+
+# web UI: pick a stakeholder case or a benchmark bug, watch the live log, see one diff per changed file;
+# "Saved run (replay)" shows a finished run instantly, "Results" shows results/m2/compare/comparison.md
 pip install -e ".[agent,ui]"
 adaptive-context ui --env py38-pytest3=<venv38old python> --env py38-pytest6=<venv38 python>   # http://127.0.0.1:8000
 ```

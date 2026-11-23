@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import json
+import os
 import sys
 import warnings
 
@@ -35,12 +36,13 @@ def build_debugger(repo: str, report: str, *, mode: str = "adaptive", llm: str =
                    test_cmd: str | None = None, run_test: str | None = None, model: str | None = None,
                    reasoning_effort: str | None = None, max_tokens: int = 2048, retriever: str = "bm25", top_k: int = 3,
                    rounds: int = 6, budget: int = 3000, prefetch: int = 2, max_verify: int = 3,
-                   time_limit: int | None = None):
+                   time_limit: int | None = None, solver_model: str | None = None):
     """Build the debugger for one repository; shared by `adaptive-context debug` and the web UI.
 
     mode is baseline | adaptive | agent | agent_verify. The test (run_test: a path, or test_cmd: a command) is the
     failing regression test: baseline/adaptive get its output added to the report, the agent can rerun it, and
     agent_verify checks every proposed fix (all of its places, in any file) with it and the related tests.
+    solver_model (agent modes, Groq): a larger model that writes every diagnosis while `model` runs the tool rounds.
     Returns (system, report, info). Raises ValueError for bad input, LLMError without an API key and RuntimeError
     for the agent modes without langgraph."""
     if mode not in MODES:
@@ -56,6 +58,9 @@ def build_debugger(repo: str, report: str, *, mode: str = "adaptive", llm: str =
     retr = ChromaRetriever(chunks) if retriever == "chroma" else BM25Retriever(chunks)
     agentic = mode in ("agent", "agent_verify")
     llm_obj = make_llm(llm, model=model, reasoning_effort=reasoning_effort, max_tokens=max_tokens, tools=agentic)
+    solver = None
+    if agentic and solver_model and llm == "groq":
+        solver = make_llm(llm, model=solver_model, reasoning_effort=reasoning_effort, max_tokens=max_tokens, tools=True)
     cfg = {"top_k": top_k, "rounds": rounds, "budget": budget, "prefetch_depth": prefetch,
            "max_verify": max_verify, "time_limit": time_limit}
     name = {"baseline": "static_k3", "adaptive": "adaptive_graph" if prefetch else "adaptive"}.get(mode, mode)
@@ -68,8 +73,9 @@ def build_debugger(repo: str, report: str, *, mode: str = "adaptive", llm: str =
         # multi-location check (fix + other_changes, any file) with related tests; see multifix.py
         from .multifix import TestOracle
         verifier = TestOracle(repo, python=python, test_cmd=test_cmd, test_path=run_test).check
-    system = make_system(name, retr, llm_obj, cfg, tools=tools, verifier=verifier)
-    return system, report, {"files": len(files), "chunks": len(chunks), "system": name}
+    system = make_system(name, retr, llm_obj, cfg, tools=tools, verifier=verifier, solver=solver)
+    return system, report, {"files": len(files), "chunks": len(chunks), "system": name,
+                            "model": getattr(llm_obj, "model", llm), "solver": getattr(solver, "model", None)}
 
 
 def _debug(a) -> int:
@@ -91,16 +97,19 @@ def _debug(a) -> int:
         print("give --bug-report TEXT or --bug-report-file FILE", file=sys.stderr)
         return 2
     try:
-        system, report, _ = build_debugger(a.repo, report, mode=a.mode, llm=a.llm, python=a.python, test_cmd=test_cmd,
+        system, report, info = build_debugger(a.repo, report, mode=a.mode, llm=a.llm, python=a.python, test_cmd=test_cmd,
                                            run_test=a.run_test, model=a.model, reasoning_effort=a.reasoning_effort,
                                            max_tokens=a.max_tokens, retriever=a.retriever, top_k=a.top_k,
                                            rounds=a.rounds, budget=a.budget, prefetch=a.prefetch,
-                                           max_verify=a.max_verify, time_limit=a.time_limit or None)
+                                           max_verify=a.max_verify, time_limit=a.time_limit or None,
+                                           solver_model=a.solver_model)
     except (ValueError, LLMError, RuntimeError) as e:   # bad input, no API key, or agent modes without langgraph
         print(f"error: {e}", file=sys.stderr)
         return 2
     res = system.run(report)
-    print(json.dumps({"diagnosis": vars(res.diagnosis), "stop_reason": res.stop_reason,
+    run = {"case": a.case or None, "repo": os.path.abspath(a.repo), "mode": a.mode, "model": info.get("model"),
+           "solver": info.get("solver")}
+    print(json.dumps({"run": run, "diagnosis": vars(res.diagnosis), "stop_reason": res.stop_reason,
                       "stats": {**vars(res.stats), "total_tokens": res.stats.total_tokens},
                       "verification": res.verification, "context": res.context_items, "trace": res.trace},
                      indent=2, default=str))
@@ -134,6 +143,8 @@ def main(argv=None) -> int:
     d.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING"],
                    help="progress log on stderr (stdout keeps the JSON result)")
     d.add_argument("--log-file", default=None, help="also write the log to this file")
+    d.add_argument("--solver-model", default=None,
+                   help="agent modes: a larger Groq model that writes every diagnosis (e.g. openai/gpt-oss-120b)")
     d.add_argument("--max-verify", type=_positive, default=3,
                    help="agent_verify: how many failed fix checks the agent may repair (each grants 2 rounds)")
     d.add_argument("--budget", type=_positive, default=3000)

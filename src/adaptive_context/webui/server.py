@@ -1,7 +1,10 @@
 """Web UI: run any system on a bug and see the whole multi-file fix.
 
 Pick one of the stakeholder's test cases (examples/), a bug from the benchmark manifest (data/real/thefuck.jsonl),
-or bring a repository (zip, public git URL, local path). The page shows the live log while the debugger runs, then
+or bring a repository (zip, public git URL, local path). Saved runs (`adaptive-context debug ... > run.json`, or
+`cases --save-runs`) can be replayed instantly, which is what a demo needs when a live run takes minutes, and the
+baseline-vs-agent comparison (results/m2/compare/comparison.md) has its own page.
+The page shows the live log while the debugger runs, then
 every place the fix changes (one diff per file), the test check, the evidence the model read and each round's tool
 calls. The UI design comes from Yadnesh's UI-changes branch; this version runs on the shared package (no copy of
 the engine) and builds systems the same way as `adaptive-context debug` (cli.build_debugger).
@@ -19,6 +22,7 @@ import argparse
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -34,6 +38,7 @@ from ..cases import load_cases
 from ..cli import MODES, build_debugger
 from ..llm import LLMError, load_dotenv
 from ..logs import setup_logging
+from ..models import Diagnosis
 from ..multifix import preview
 
 try:                                       # optional: pip install -e ".[ui]" (module level, so FastAPI can read the types)
@@ -49,7 +54,10 @@ ROOT = Path(__file__).resolve().parents[3]            # the project checkout (ed
 MAX_UPLOAD_MB = 25
 MAX_FILES = 4000
 SETTINGS = {"examples": ROOT / "examples", "manifest": ROOT / "data" / "real" / "thefuck.jsonl", "envs": {},
-            "python": None, "untrusted_tests": False}
+            "python": None, "untrusted_tests": False,
+            "runs": [ROOT / "results" / "agent_live", ROOT / "results" / "m2" / "compare" / "runs"],
+            "results": ROOT / "results" / "m2" / "compare" / "comparison.md"}
+_MODEL_NAME = re.compile(r"^[\w./:-]{1,80}$")
 
 
 # ---------------------------------------------------------------- cases the page can pick from
@@ -128,6 +136,81 @@ def _clone(url: str, tmp: Path) -> Path:
     return dest
 
 
+# ---------------------------------------------------------------- saved runs (replay) and the results page
+def _guess_case(name: str) -> str | None:
+    """thefuck-16 from 'thefuck-16.json', 'thefuck-16__agent_verify.json' or 'm2e-16-120b.json'; auth_bug from
+    'm2-auth_bug.json'."""
+    stake = re.search(r"(payment_bug|auth_bug)", name)
+    if stake:
+        return stake.group(1)
+    m = re.search(r"(thefuck-\d+)", name) or re.match(r"m2[a-z]?-(\d+)-", name)
+    if not m:
+        return None
+    return m.group(1) if m.group(1).startswith("thefuck") else f"thefuck-{m.group(1)}"
+
+
+def saved_runs() -> list:
+    """Run outputs saved as JSON (diagnosis + trace), newest first."""
+    out = []
+    for folder in SETTINGS["runs"]:
+        folder = Path(folder)
+        if not folder.is_dir():
+            continue
+        for path in folder.rglob("*.json"):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if not (isinstance(data, dict) and isinstance(data.get("diagnosis"), dict) and "trace" in data):
+                continue
+            run = data.get("run") or {}
+            v, st = data.get("verification") or {}, data.get("stats") or {}
+            out.append({"id": f"{folder.name}/{path.relative_to(folder).as_posix()}", "path": str(path),
+                        "title": path.stem, "case": run.get("case") or _guess_case(path.stem),
+                        "model": run.get("model"), "solver": run.get("solver"), "stop_reason": data.get("stop_reason"),
+                        "files_changed": v.get("files_changed") or [], "llm_calls": st.get("llm_calls"),
+                        "tokens": st.get("total_tokens"), "mtime": path.stat().st_mtime})
+    return sorted(out, key=lambda r: -r["mtime"])
+
+
+def _case_repo(case_id: str | None) -> str | None:
+    if not case_id:
+        return None
+    if case_id.startswith(("payment_bug", "auth_bug")):
+        folder = Path(SETTINGS["examples"]) / case_id
+        return str(folder) if folder.is_dir() else None
+    manifest = Path(SETTINGS["manifest"])
+    if manifest.is_file():
+        for c in load_cases(str(manifest)):
+            if c.id == case_id and os.path.isdir(c.repo):
+                return c.repo
+    return None
+
+
+def replay(run_id: str) -> dict:
+    """A saved run in the shape the page renders after a live run, plus its log if one was saved next to it."""
+    entry = next((r for r in saved_runs() if r["id"] == run_id), None)
+    if entry is None:
+        raise ValueError(f"unknown saved run {run_id!r}")
+    path = Path(entry["path"])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    run = data.get("run") or {}
+    d = Diagnosis(**{k: v for k, v in (data.get("diagnosis") or {}).items() if k in Diagnosis.__dataclass_fields__})
+    repo = run.get("repo") if run.get("repo") and os.path.isdir(run["repo"]) else _case_repo(entry["case"])
+    changes = preview(repo, d) if repo and d.valid else {"files": [], "problems": [] if repo else
+                                                         ["the case's repository is not built here"]}
+    log_file = path.with_suffix(".log")
+    lines = log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-2000:] if log_file.is_file() else []
+    n_files = sum(1 for _ in Path(repo).rglob("*.py")) if repo else "?"
+    return _to_json({
+        "diagnosis": vars(d), "stop_reason": data.get("stop_reason"), "verification": data.get("verification") or {},
+        "stats": data.get("stats") or {}, "trace": data.get("trace") or [], "changes": changes,
+        "context": [{"chunk_id": c[0], "level": c[1]} if isinstance(c, list) else c for c in data.get("context") or []],
+        "repo": {"files": n_files, "chunks": "?"}, "replay": {**{k: entry[k] for k in ("title", "case", "model", "solver")},
+                                                             "log": lines},
+    })
+
+
 # ---------------------------------------------------------------- jobs (one runs at a time: one model, one rate limit)
 @dataclass
 class Job:
@@ -204,7 +287,8 @@ def _debug(req: dict, tmp: Path) -> dict:
     system, report, info = build_debugger(repo, req["bug_report"], mode=mode, llm=req["llm"], python=python,
                                           test_cmd=test_cmd, max_tokens=4096 if mode.startswith("agent") else 2048,
                                           top_k=req["top_k"], rounds=req["rounds"], budget=req["budget"],
-                                          max_verify=req["max_verify"], time_limit=req["time_limit"] or None)
+                                          max_verify=req["max_verify"], time_limit=req["time_limit"] or None,
+                                          solver_model=req.get("solver_model") or None)
     res = system.run(report)
     d = res.diagnosis
     changes = preview(repo, d) if d.valid else {"files": [], "problems": []}
@@ -213,7 +297,7 @@ def _debug(req: dict, tmp: Path) -> dict:
         "stats": {**vars(res.stats), "total_tokens": res.stats.total_tokens, "wall_s": time.perf_counter() - t0},
         "context": [{"chunk_id": cid, "level": lvl} for cid, lvl in res.context_items or []],
         "trace": res.trace or [], "changes": changes, "repo": info,
-        "config": {k: req[k] for k in ("mode", "llm", "budget", "rounds", "top_k", "max_verify")},
+        "config": {k: req.get(k) for k in ("mode", "llm", "budget", "rounds", "top_k", "max_verify", "solver_model")},
     })
 
 
@@ -251,7 +335,8 @@ def create_app():
     def debug(bug_report: str = Form(...), mode: str = Form("agent_verify"), llm: str = Form("groq"),
               example: str = Form(None), git_url: str = Form(None), local_path: str = Form(None),
               test_cmd: str = Form(None), budget: int = Form(4000), rounds: int = Form(8), top_k: int = Form(3),
-              max_verify: int = Form(5), time_limit: int = Form(600), upload: UploadFile = File(None)):
+              max_verify: int = Form(5), time_limit: int = Form(600), solver_model: str = Form(""),
+              upload: UploadFile = File(None)):
         if not bug_report.strip():
             raise HTTPException(400, "describe the bug first")
         if mode not in MODES or llm not in ("groq", "sim"):
@@ -260,14 +345,36 @@ def create_app():
                                   ("max_verify", 1, 10, max_verify), ("time_limit", 0, 3600, time_limit)):
             if not lo <= val <= hi:
                 raise HTTPException(400, f"{name} must be between {lo} and {hi}")
+        solver_model = (solver_model or "").strip()
+        if solver_model and not _MODEL_NAME.match(solver_model):
+            raise HTTPException(400, "solver model must be a model name such as openai/gpt-oss-120b")
         job = Job(uuid.uuid4().hex[:12])
         req = {"bug_report": bug_report, "mode": mode, "llm": llm, "example": example, "git_url": git_url,
                "local_path": local_path, "test_cmd": test_cmd, "budget": budget, "rounds": rounds, "top_k": top_k,
-               "max_verify": max_verify, "time_limit": time_limit,
+               "max_verify": max_verify, "time_limit": time_limit, "solver_model": solver_model,
                "upload": upload.file.read() if upload is not None and upload.filename else None}
         JOBS[job.id] = job
         threading.Thread(target=run_job, args=(job, req), daemon=True).start()
         return {"job": job.id}
+
+    @app.get("/api/runs")
+    def list_runs():
+        return [{k: v for k, v in r.items() if k not in ("path", "mtime")} for r in saved_runs()]
+
+    @app.get("/api/runs/{run_id:path}")
+    def show_run(run_id: str):
+        try:
+            return replay(run_id)
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from e
+
+    @app.get("/api/results")
+    def results():
+        path = Path(SETTINGS["results"])
+        if not path.is_file():
+            raise HTTPException(404, f"no comparison file at {path}: run scripts/run_comparison.sh")
+        return {"markdown": path.read_text(encoding="utf-8"), "path": str(path.relative_to(ROOT))
+                if path.is_relative_to(ROOT) else str(path)}
 
     @app.get("/api/jobs/{job_id}")
     def job_status(job_id: str, since: int = 0):
@@ -289,12 +396,17 @@ def main(argv=None) -> int:
     ap.add_argument("--python", default=None, help="Python that runs the tests of examples and local repos")
     ap.add_argument("--examples", default=str(SETTINGS["examples"]), help="folder of example bugs")
     ap.add_argument("--manifest", default=str(SETTINGS["manifest"]), help="benchmark case manifest (JSONL)")
+    ap.add_argument("--runs", action="append", default=None,
+                    help="folder of saved run JSON files to replay (repeatable; default results/agent_live and "
+                         "results/m2/compare/runs)")
+    ap.add_argument("--results", default=str(SETTINGS["results"]), help="comparison Markdown for the results page")
     ap.add_argument("--allow-untrusted-tests", action="store_true",
                     help="also run the tests of uploaded and cloned repositories (runs their code)")
     ap.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING"])
     a = ap.parse_args(argv)
     SETTINGS.update(examples=a.examples, manifest=a.manifest, envs=dict(e.split("=", 1) for e in a.env),
-                    python=a.python, untrusted_tests=a.allow_untrusted_tests)
+                    python=a.python, untrusted_tests=a.allow_untrusted_tests, results=a.results,
+                    **({"runs": a.runs} if a.runs else {}))
     setup_logging(a.log_level)
     try:
         import uvicorn

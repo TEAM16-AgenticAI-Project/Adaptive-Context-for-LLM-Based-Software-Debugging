@@ -19,6 +19,9 @@ from .logs import short
 log = logging.getLogger(__name__)
 MAX_WAIT = 60            # never sleep longer than this for one retry (Groq may ask for minutes on a daily limit)
 MAX_CALL_SECONDS = 300   # give up on one LLM call (all retries included) after this long
+# HTTP 400 bodies where the provider could not parse the model's own output (e.g. Groq "Parsing failed" for
+# gpt-oss). The model did answer, so this is a bad reply to recover from, not a failed call.
+_PARSE_FAILED = (b"output_parse_failed", b"Parsing failed", b"json_validate_failed", b"Failed to parse")
 
 
 class LLMError(RuntimeError):
@@ -103,6 +106,7 @@ class GroqLLM:
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self.api_key}",
                    "User-Agent": "adaptive-context/0.2"}
         sent_effort = "gpt-oss" in self.model and bool(self.reasoning_effort)
+        parse_retried = False
         start = time.time()
         for attempt in range(self.max_retries):
             body = dict(payload)
@@ -121,6 +125,15 @@ class GroqLLM:
                     err = _error_body(raw)
                     raise ToolCallRejected(str(err.get("message", detail))[:300],
                                            str(err.get("failed_generation", ""))[:2000]) from e
+                if e.code == 400 and any(k in raw for k in _PARSE_FAILED):
+                    err = _error_body(raw)
+                    generation = str(err.get("failed_generation", ""))
+                    if not generation and not parse_retried and attempt < self.max_retries - 1:
+                        parse_retried = True            # nothing to salvage: ask once more
+                        log.warning("LLM output could not be parsed by the provider: retrying once")
+                        continue
+                    # hand the raw generation back as the reply; the caller's lenient parser reads what it can
+                    raise ToolCallRejected(str(err.get("message", detail))[:300], generation[:4000]) from e
                 if e.code == 400 and sent_effort and b"reasoning" in detail:
                     sent_effort = False              # model/endpoint does not accept the parameter: retry without it
                     continue

@@ -1,0 +1,49 @@
+[1/2] thefuck-6
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7400, Requested 2829. Pleas... -> waiting 17s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7401, Requested 3058. Pleas... -> waiting 19s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7753, Requested 2733. Pleas... -> waiting 19s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6934, Requested 3192. Pleas... -> waiting 16s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7651, Requested 2877. Pleas... -> waiting 19s
+LLM HTTP 429 (attempt 2/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 5094, Requested 2936. Pleas... -> waiting 1s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7387, Requested 3106. Pleas... -> waiting 19s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7218, Requested 2766. Pleas... -> waiting 15s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7605, Requested 3322. Pleas... -> waiting 22s
+LLM HTTP 429 (attempt 2/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 4652, Requested 3436. Pleas... -> waiting 1s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6222, Requested 3272. Pleas... -> waiting 12s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7474, Requested 3505. Pleas... -> waiting 23s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7433, Requested 3373. Pleas... -> waiting 22s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6992, Requested 3802. Pleas... -> waiting 21s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7075, Requested 3598. Pleas... -> waiting 21s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7730, Requested 3345. Pleas... -> waiting 24s
+[2/2] thefuck-17
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7778, Requested 2508. Pleas... -> waiting 18s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7124, Requested 2821. Pleas... -> waiting 15s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6933, Requested 2827. Pleas... -> waiting 14s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7050, Requested 3073. Pleas... -> waiting 16s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7264, Requested 3993. Pleas... -> waiting 25s
+LLM HTTP 429 (attempt 2/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 3904, Requested 4169. Pleas... -> waiting 1s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7116, Requested 4405. Pleas... -> waiting 27s
+LLM HTTP 429 (attempt 2/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 3493, Requested 4519. Pleas... -> waiting 1s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6862, Requested 4429. Pleas... -> waiting 25s
+LLM HTTP 429 (attempt 2/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 3507, Requested 4605. Pleas... -> waiting 1s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7580, Requested 4114. Pleas... -> waiting 28s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6908, Requested 4971. Pleas... -> waiting 30s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7558, Requested 4737. Pleas... -> waiting 33s
+LLM HTTP 429 (attempt 2/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 3128, Requested 4994. Pleas... -> waiting 1s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7626, Requested 4422. Pleas... -> waiting 31s
+LLM HTTP 429 (attempt 2/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 3468, Requested 4679. Pleas... -> waiting 2s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 6779, Requested 4721. Pleas... -> waiting 27s
+LLM HTTP 429 (attempt 2/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 3157, Requested 4876. Pleas... -> waiting 1s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7192, Requested 4864. Pleas... -> waiting 31s
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7100, Requested 4357. Pleas... -> waiting 26s
+LLM HTTP 429 (attempt 2/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 3603, Requested 4434. Pleas... -> waiting 1s
+LLM reply 1 invalid (rejected by API) after 29.2s: Tool call validation failed: tool call validation failed: attempted to call tool 'search_code' which was not in request.tools
+LLM HTTP 429 (attempt 1/6): Rate limit reached for model `openai/gpt-oss-120b` in organization `org_[REDACTED]` service tier `on_demand` on tokens per minute (TPM): Limit 8000, Used 7621, Requested 4383. Pleas... -> waiting 31s
+LLM reply 2 invalid (rejected by API) after 32.2s: Tool call validation failed: tool call validation failed: attempted to call tool 'get_callees' which was not in request.tools
+Backend: groq. Cases: 2.
+
+| System | Role | File acc | Func acc | Grounded | Fix passes tests | Tokens | LLM calls | Wall (s) | Failures |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| agent_verify | proposed | 1.000 | 0.500 | 0.500 | 0.000 | 43084 | 16.00 | 364.28 | 2 |
+
+wrote results/final/solver-120b/results.jsonl, summary.json, table.md
