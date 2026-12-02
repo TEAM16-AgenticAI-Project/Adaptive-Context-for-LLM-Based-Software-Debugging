@@ -152,7 +152,9 @@ function win(skip){
   <b>PASS</b><span>BYTE (our agent): followed the call to Settings.update, fix verified by tests in 3 LLM calls, 6.8k tokens, 54 s.</span></div>
   <h2>ACROSS 8 LIVE BUGS</h2>
   <div class="stat"><b>6/8</b><span>fixes pass tests with our agent</span><b>2/8</b><span>with the stakeholder's static RAG baseline</span><b>34%</b><span>of 32 real bugs: static Top 3 even sees a buggy function</span></div>
-  <div class="up"><h2>LEVEL 2 UNLOCKS (next)</h2><ul><li>All 32 real bugs + a second project (PySnooper)</li><li>Stop early once evidence suffices: fewer tokens</li><li>Small planner + large solver for multi file bugs</li></ul></div>
+  <h2>FINAL PHASE UNLOCKED</h2>
+  <div class="stat"><b>3/5</b><span>multi location bugs pass with a small planner (gpt-oss-20b) + large solver (gpt-oss-120b)</span><b>98 s</b><span>thefuck 16 fixed with 16,006 tokens (120b alone: 58,592 tokens, 365 s)</span></div>
+  <div class="up"><h2>LEVEL 2 UNLOCKS (next)</h2><ul><li>All 32 real bugs + a second project (PySnooper)</li><li>Stop early once evidence suffices: fewer tokens</li><li>Sibling aware repair for thefuck 6 and 17</li></ul></div>
   <p>Come see BYTE debug live at the Group 16 poster, and if you liked it, <b style="color:#FFC627">vote Group 16!</b></p>
   <div class="row"><button class="go" id="again">PLAY AGAIN</button></div>`;
   document.getElementById('again').onclick=reset;
