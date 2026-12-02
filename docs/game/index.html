@@ -140,7 +140,7 @@ function verify(p){
 }
 function over(){
   s.innerHTML=`<h1>GAME<br>OVER</h1><div class="sprites"><figure>${spr(SHOT,8)}ONE-SHOT wins this round</figure></div>
-  <p>Out of repair lives. Our agent gets up to 3 repairs too, and uses the failing tests as evidence every time.</p>
+  <p>Out of repair lives. Our agent gets up to 6 repairs in the live runs, and uses the failing tests as evidence every time.</p>
   <div class="row"><button class="go" id="again">TRY AGAIN</button><button class="alt" id="sk">SEE HOW BYTE DID IT</button></div>`;
   document.getElementById('again').onclick=reset;document.getElementById('sk').onclick=()=>win(true);
 }
