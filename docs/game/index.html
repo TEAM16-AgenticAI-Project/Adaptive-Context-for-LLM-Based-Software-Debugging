@@ -149,7 +149,7 @@ function win(skip){
   ${skip?'':`<p class="pass" style="text-align:center">You: ${600-tokens} tokens of evidence, ${tries} wrong ${tries===1?'try':'tries'}.</p>`}
   <h2>HOW THE REAL RUN WENT</h2>
   <div class="stat"><b>FAIL</b><span>ONE-SHOT (static Top 3 and Top 10): blamed wrap_settings, fix did not pass.</span>
-  <b>PASS</b><span>BYTE (our agent): followed the call to Settings.update, fix verified by tests in 3 LLM calls, 6.8k tokens, 54 s.</span></div>
+  <b>PASS</b><span>BYTE (our agent): reached Settings.update in another file with 2 tool calls; fix verified by the tests in 3 LLM calls, 6.8k tokens, 54 s.</span></div>
   <h2>ACROSS 8 LIVE BUGS</h2>
   <div class="stat"><b>6/8</b><span>fixes pass tests with our agent</span><b>2/8</b><span>with the stakeholder's static RAG baseline</span><b>34%</b><span>of 32 real bugs: static Top 3 even sees a buggy function</span></div>
   <h2>FINAL PHASE UNLOCKED</h2>
