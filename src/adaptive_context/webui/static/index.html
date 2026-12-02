@@ -10,13 +10,20 @@
   <header>
     <h1>Adaptive-Context Debugger</h1>
     <p class="sub">An LLM agent that gathers its own context, proposes a fix in every file that needs one, and checks it against the tests.</p>
+    <nav class="top-nav"><button class="tab" id="show-results">Results: baselines vs agent</button></nav>
   </header>
 
   <main>
+    <section class="panel hidden" id="results-panel">
+      <h2>Baselines vs agent, same bugs and model <span class="muted" id="results-path"></span></h2>
+      <div id="results-md" class="md"></div>
+    </section>
+
     <section class="panel" id="input-panel">
       <h2>1. Pick a bug</h2>
       <div class="source-tabs">
         <button class="tab active" data-source="example">Test cases</button>
+        <button class="tab" data-source="replay">Saved run (replay)</button>
         <button class="tab" data-source="upload">Upload .zip</button>
         <button class="tab" data-source="git">Public git URL</button>
         <button class="tab" data-source="local">Local path</button>
@@ -25,6 +32,10 @@
         <div class="source" data-source="example">
           <select id="example"></select>
           <p class="hint" id="example-note"></p>
+        </div>
+        <div class="source hidden" data-source="replay">
+          <select id="run-file"></select>
+          <p class="hint" id="run-note">A finished live run, shown instantly: its rounds, tool calls, fix checks and the final diff.</p>
         </div>
         <div class="source hidden" data-source="upload">
           <input type="file" id="zip" accept=".zip" />
@@ -60,7 +71,7 @@
         <label>LLM
           <select id="llm">
             <option value="groq">groq: gpt-oss-20b</option>
-            <option value="sim">sim: offline simulator</option>
+            <option value="sim">sim: offline simulator (not a language model)</option>
           </select>
         </label>
         <label>Token budget <input type="number" id="budget" value="4000" min="500" max="32000" /></label>
@@ -68,6 +79,7 @@
         <label>Top-K <input type="number" id="topk" value="3" min="1" max="20" /></label>
         <label>Fix checks <input type="number" id="max-verify" value="5" min="1" max="10" /></label>
         <label>Time limit (s) <input type="number" id="time-limit" value="600" min="0" max="3600" /></label>
+        <label>Solver model (optional) <input type="text" id="solver-model" placeholder="openai/gpt-oss-120b" /></label>
       </div>
 
       <button id="run" class="run">Debug it</button>

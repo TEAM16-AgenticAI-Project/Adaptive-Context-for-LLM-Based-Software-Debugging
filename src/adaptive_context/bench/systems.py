@@ -40,11 +40,12 @@ def _default_cfg() -> dict:
     }
 
 
-def make_system(name: str, retriever, llm, cfg: dict | None = None, tools=None, verifier=None):
+def make_system(name: str, retriever, llm, cfg: dict | None = None, tools=None, verifier=None, solver=None):
     """Construct the system called `name` from the shared retriever, llm, and config.
 
-    tools and verifier are only used by the agent systems. Passing them to a static or
-    adaptive system is harmless and ignored, so one call site can build every system.
+    tools, verifier and solver are only used by the agent systems (solver: an optional larger model that writes
+    every diagnosis while llm runs the tool rounds). Passing them to a static or adaptive system is harmless and
+    ignored, so one call site can build every system.
     """
     if name not in SYSTEM_NAMES:
         raise ValueError(f"unknown system '{name}'; valid names: {', '.join(SYSTEM_NAMES)}")
@@ -72,7 +73,7 @@ def make_system(name: str, retriever, llm, cfg: dict | None = None, tools=None, 
         try:
             return LangGraphAgent(retriever, llm, tools=tools, verifier=use_verifier, initial_k=c["top_k"],
                                   max_rounds=c["rounds"], token_budget=c["budget"], max_verify=c["max_verify"],
-                                  time_limit=c["time_limit"])
+                                  time_limit=c["time_limit"], solver_llm=solver)
         except ImportError as exc:  # langgraph is not installed
             raise RuntimeError(f"system '{name}' needs langgraph: {exc}") from exc
     raise AssertionError("unreachable")  # pragma: no cover

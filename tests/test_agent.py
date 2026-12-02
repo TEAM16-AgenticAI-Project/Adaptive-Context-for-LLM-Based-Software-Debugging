@@ -330,3 +330,62 @@ def test_agent_verify_solves_the_stakeholder_auth_bug():
         open(os.path.join(AUTH, "bug_report.txt")).read())
     assert res.stop_reason == "verified" and res.verification["passed"]
     assert "test_deactivated_admin_cannot_export" in script.seen[2]["prompt"]       # the failure was fed back
+
+
+# ---------------------------------------------------------------- small planner, large solver
+class Solver(ToolScript):
+    """A second scripted model: the 'large' one that writes diagnoses."""
+
+
+def test_the_solver_writes_the_diagnosis_the_planner_only_gathers_evidence():
+    planner = ToolScript([ToolCall("read_function", {"name": "apply_discount"}),
+                          ToolCall("diagnose", {**DIAG, "fix": WRONG_CHECKOUT, "cause": "planner guess"})])
+    solver = Solver([ToolCall("diagnose", DIAG)])
+    res = _agent(planner, solver_llm=solver).run("checkout returns the wrong amount")
+    assert res.diagnosis.cause == DIAG["cause"] and res.diagnosis.fix == FIXED_CHECKOUT      # the solver's, not the planner's
+    assert solver.seen[0]["tools"] == ["diagnose"] and solver.seen[0]["choice"]["function"]["name"] == "diagnose"
+    assert res.trace[-1].get("solver") and res.stats.llm_calls == 3                         # 2 planner + 1 solver
+
+
+def test_diagnose_only_rounds_go_straight_to_the_solver_and_a_bad_solver_reply_is_not_fatal():
+    planner = ToolScript([ToolCall("search_code", {"query": "checkout"})] * 3)
+    solver = Solver([ToolCall("diagnose", DIAG)])
+    res = _agent(planner, solver_llm=solver, max_rounds=2).run("checkout returns the wrong amount")
+    assert len(planner.seen) == 1 and len(solver.seen) == 1 and res.diagnosis.valid       # round 2 is the solver's
+    weak = Solver([ToolCall("diagnose", {"file": "payment.py"})])                          # incomplete diagnosis
+    res2 = _agent(ToolScript([ToolCall("diagnose", DIAG)]), solver_llm=weak).run("checkout returns the wrong amount")
+    assert res2.diagnosis.fix == FIXED_CHECKOUT and res2.stats.failures == 1             # planner's diagnosis kept
+
+
+def test_too_many_invalid_replies_get_one_last_diagnose_only_round():
+    script = ToolScript(["?", "?", "?", ToolCall("diagnose", DIAG)])
+    res = _agent(script).run("checkout returns the wrong amount")
+    assert res.diagnosis.valid and script.seen[3]["tools"] == ["diagnose"]
+    assert res.stop_reason in ("diagnosed", "forced_diagnosis")
+
+
+def test_groq_parse_failure_returns_the_generation_instead_of_an_error(monkeypatch):
+    import io
+    import urllib.error
+
+    from adaptive_context.llm import GroqLLM
+    calls = []
+
+    def refuse(body):
+        def _open(*a, **k):
+            calls.append(1)
+            raise urllib.error.HTTPError("u", 400, "Bad Request", {}, io.BytesIO(body))
+        return _open
+
+    gen = (b'{"error":{"message":"Parsing failed. The model generated output that could not be parsed.",'
+           b'"type":"invalid_request_error","code":"output_parse_failed",'
+           b'"failed_generation":"{\\"action\\": \\"diagnose\\", \\"file\\": \\"payment.py\\"}"}}')
+    monkeypatch.setattr("urllib.request.urlopen", refuse(gen))
+    reply = GroqLLM(api_key="x").complete("system", "user")
+    assert '"action": "diagnose"' in reply.text and "Parsing failed" in reply.rejected and len(calls) == 1
+
+    calls.clear()
+    empty = b'{"error":{"message":"Parsing failed.","code":"output_parse_failed"}}'
+    monkeypatch.setattr("urllib.request.urlopen", refuse(empty))
+    reply = GroqLLM(api_key="x").complete("system", "user")
+    assert reply.text == "" and reply.rejected and len(calls) == 2                      # retried once, then a bad reply

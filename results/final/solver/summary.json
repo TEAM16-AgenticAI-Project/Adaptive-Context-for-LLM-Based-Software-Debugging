@@ -1,0 +1,25 @@
+{
+  "args": {
+    "llm": "groq",
+    "model": "openai/gpt-oss-20b",
+    "solver": "openai/gpt-oss-120b"
+  },
+  "summary": {
+    "n_cases": 5,
+    "systems": {
+      "agent_verify": {
+        "role": "proposed",
+        "n": 5,
+        "file_acc": 1.0,
+        "func_acc": 0.8,
+        "grounded": 0.8,
+        "tokens": 28370.2,
+        "llm_calls": 10.4,
+        "wall_s": 138.39093833342196,
+        "failures": 4,
+        "fix_rate": 0.6,
+        "target_rate": 0.6
+      }
+    }
+  }
+}

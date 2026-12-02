@@ -137,7 +137,8 @@ def build(run_dirs, audit=None, extras=()) -> str:
         for r in rs:
             r.setdefault("dataset", os.path.basename(os.path.normpath(folder)))
         rows += rs
-        backends.add(f"{args.get('llm', '?')}" + (f" ({args['model']})" if args.get("model") else ""))
+        backends.add(f"{args.get('llm', '?')}" + (f" ({args['model']})" if args.get("model") else "")
+                     + (f", solver {args['solver']}" if args.get("solver") else ""))
     parts = [f"# Baseline vs proposed: comparison\n\nGenerated {time.strftime('%Y-%m-%d %H:%M')} from "
              f"{', '.join(f'`{d}`' for d in run_dirs)}. Backend: {', '.join(sorted(backends))}. "
              f"Bugs: {len({r['case'] for r in rows})}.\n",

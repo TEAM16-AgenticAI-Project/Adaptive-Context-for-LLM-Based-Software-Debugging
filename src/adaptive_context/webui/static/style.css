@@ -129,3 +129,14 @@ ul.plain, ol.plain { margin: 4px 0 8px; padding-left: 20px; font-size: 13px; }
 .card p { margin: 6px 0; font-size: 13px; }
 .trace .round { margin-bottom: 4px; }
 .cards { margin-top: 14px; }
+
+/* results page and replay */
+.top-nav { margin-top: 12px; }
+.md table { border-collapse: collapse; width: 100%; font-size: 12px; margin: 8px 0 14px; display: block; overflow-x: auto; }
+.md th, .md td { border: 1px solid var(--border); padding: 5px 8px; text-align: left; white-space: nowrap; }
+.md th { background: var(--panel-2); color: var(--muted); font-weight: 600; }
+.md h3 { color: var(--accent); }
+.md p, .md li { font-size: 13px; color: var(--text); }
+.md .pass { color: var(--good); font-weight: 600; }
+.badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; border: 1px solid var(--border);
+         color: var(--muted); margin-left: 6px; }

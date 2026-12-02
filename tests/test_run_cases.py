@@ -109,13 +109,16 @@ def test_comparison_on_the_stakeholder_cases_checks_every_fix(tmp_path):
     manifest = os.path.join(os.path.dirname(__file__), "..", "data", "stakeholder", "cases.jsonl")
     [case] = [c for c in load_cases(manifest) if c.id == "payment_bug"]
     rows = run_cases.run_case(case, ["static_k3", "agent_verify"], Script(), {}, agent_llm=Script(),
-                              check_fixes=True)
+                              check_fixes=True, solver=Script(), save_dir=str(tmp_path / "runs"))
     by = {r["system"]: r for r in rows}
     assert by["static_k3"]["func_hit"] and by["static_k3"]["fix_passed"]
     assert by["agent_verify"]["stop_reason"] == "verified" and by["agent_verify"]["fix_passed"]
     summary = run_cases.summarize(rows, ["static_k3", "agent_verify"])
     assert summary["systems"]["agent_verify"]["fix_rate"] == 1.0
     assert "Fix passes tests" in run_cases.to_markdown(summary, "sim")
+    saved = json.load(open(tmp_path / "runs" / "payment_bug__agent_verify.json"))     # full run kept for replay
+    assert saved["run"]["case"] == "payment_bug" and saved["stop_reason"] == "verified" and saved["trace"]
+    assert saved["trace"][0].get("solver")                    # the solver wrote the diagnosis
 
 
 def test_a_system_without_fix_code_counts_as_not_passing(tmp_path, monkeypatch):

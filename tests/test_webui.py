@@ -1,5 +1,6 @@
 """Web UI: test-case list, a full agent_verify job on the stakeholder auth_bug, and a two-file fix shown per file."""
 import io
+import json
 import os
 import time
 import zipfile
@@ -112,3 +113,62 @@ def test_uploads_are_checked_and_their_tests_not_run(client, monkeypatch):
     s = _wait(client, r.json()["job"])
     assert s["status"] == "error" and "needs a test command" in s["error"]       # its tests were not run
     assert not os.path.exists("evil.py")
+
+
+def test_a_saved_run_is_listed_and_replayed_with_its_diffs_and_log(client, monkeypatch, tmp_path):
+    runs = tmp_path / "agent_live"
+    runs.mkdir()
+    repo = os.path.join(os.path.dirname(__file__), "..", "examples", "auth_bug")
+    saved = {"run": {"case": "auth_bug", "repo": os.path.abspath(repo), "mode": "agent_verify",
+                     "model": "openai/gpt-oss-20b", "solver": "openai/gpt-oss-120b"},
+             "diagnosis": {"file": "auth.py", "function": "can_access", "cause": "admins skip the active check",
+                           "fix": FIXED, "confidence": "high", "valid": True, "locations": [], "replace": ""},
+             "stop_reason": "verified", "stats": {"llm_calls": 2, "total_tokens": 900, "wall_s": 12.0},
+             "verification": {"passed": True, "target_passed": True, "files_changed": ["auth.py"]},
+             "context": [["auth.py::can_access", 0]],
+             "trace": [{"round": 1, "calls": [{"name": "diagnose", "args": {"file": "auth.py"}}], "solver": True}]}
+    (runs / "auth-demo.json").write_text(json.dumps(saved))
+    (runs / "auth-demo.log").write_text("12:00:01 fix check 1: passed\n")
+    (runs / "notes.json").write_text("[1, 2]")                                     # not a run: ignored
+    monkeypatch.setitem(server.SETTINGS, "runs", [runs])
+    [r] = client.get("/api/runs").json()
+    assert r["id"] == "agent_live/auth-demo.json" and r["case"] == "auth_bug" and r["solver"] == "openai/gpt-oss-120b"
+    assert "path" not in r                                                        # no server paths in the page
+    res = client.get("/api/runs/agent_live/auth-demo.json").json()
+    assert res["stop_reason"] == "verified" and res["replay"]["log"] == ["12:00:01 fix check 1: passed"]
+    [f] = res["changes"]["files"]
+    assert f["file"] == "auth.py" and "+    return bool(user.get(\"active\", False))" in f["diff"]
+    assert client.get("/api/runs/agent_live/../../etc/passwd").status_code == 404   # only listed runs
+
+
+def test_guessing_the_case_of_older_saved_runs():
+    assert server._guess_case("m2e-16-120b") == "thefuck-16"
+    assert server._guess_case("thefuck-29__agent_verify") == "thefuck-29" and server._guess_case("payment") is None
+    assert server._guess_case("m2b-auth_bug") == "auth_bug"
+
+
+def test_results_page_serves_the_comparison(client, monkeypatch, tmp_path):
+    md = tmp_path / "comparison.md"
+    md.write_text("# Baseline vs proposed\n\n| System | Fix passes tests |\n| --- | --- |\n| agent | 67% (4/6) |\n")
+    monkeypatch.setitem(server.SETTINGS, "results", md)
+    assert "4/6" in client.get("/api/results").json()["markdown"]
+    monkeypatch.setitem(server.SETTINGS, "results", tmp_path / "missing.md")
+    assert client.get("/api/results").status_code == 404
+
+
+def test_solver_model_is_validated_and_passed_on(client, monkeypatch):
+    seen = {}
+    real = cli.build_debugger
+
+    def spy(*a, **k):
+        seen.update(k)
+        return real(*a, **{**k, "solver_model": None})
+    monkeypatch.setattr(server, "build_debugger", spy)
+    _scripted(monkeypatch, [ToolCall("diagnose", {"file": "auth.py", "function": "can_access", "fix": FIXED,
+                                                  "cause": "c", "confidence": "high"})])
+    bad = client.post("/api/debug", data={"bug_report": "x", "mode": "agent", "llm": "sim", "example": "example:auth_bug",
+                                          "solver_model": "rm -rf /"})
+    assert bad.status_code == 400
+    r = client.post("/api/debug", data={"bug_report": "deactivated admin can export", "mode": "agent", "llm": "sim",
+                                        "example": "example:auth_bug", "solver_model": "openai/gpt-oss-120b"})
+    assert _wait(client, r.json()["job"])["status"] == "done" and seen["solver_model"] == "openai/gpt-oss-120b"

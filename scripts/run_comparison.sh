@@ -11,6 +11,7 @@
 #   W        folder with the Python 3.8 test environments (default: ../m2-work, as scripts/setup_env.sh makes it)
 #   OUT      output folder (default results/m2/compare)
 #   EXTRA    optional LABEL=PATH of an `adaptive-context debug` JSON to list separately in the report
+#   SOLVER   optional larger Groq model that writes the agents' diagnoses (small planner, large solver)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -21,6 +22,7 @@ W="${W:-$(cd .. && pwd)/m2-work}"
 OUT="${OUT:-results/m2/compare}"
 [ "$LLM" = "sim" ] && OUT="${OUT}_sim"
 COMMON=(--systems "$SYSTEMS" --llm "$LLM" --check-fixes --rounds 8 --budget 4000 --max-verify 6)
+[ -n "${SOLVER:-}" ] && COMMON+=(--solver-model "$SOLVER")        # e.g. SOLVER=openai/gpt-oss-120b
 
 for py in "$W/venv38old/bin/python" "$W/venv38/bin/python"; do
   [ -x "$py" ] || { echo "missing $py: set W to the folder made by scripts/setup_env.sh" >&2; exit 1; }
@@ -32,7 +34,7 @@ adaptive-context cases --manifest data/stakeholder/cases.jsonl "${COMMON[@]}" --
 echo "== 2/3 real bugs: $CASES"
 adaptive-context cases --manifest data/real/thefuck.jsonl --cases "$CASES" \
   --env "py38-pytest3=$W/venv38old/bin/python" --env "py38-pytest6=$W/venv38/bin/python" \
-  "${COMMON[@]}" --out "$OUT/thefuck"
+  "${COMMON[@]}" --save-runs "$OUT/runs" --out "$OUT/thefuck"
 
 echo "== 3/3 report"
 ARGS=("$OUT/stakeholder" "$OUT/thefuck" --audit results/deep/audit/summary.json --out "$OUT/comparison.md")
